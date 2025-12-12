@@ -92,15 +92,38 @@ async def transcribe_for_keyboard(audio_file: UploadFile = File(...)):
 
 
 @app.post("/transcribe/")
-async def transcribe(soundfile: UploadFile = File(...)):
+async def transcribe(
+    soundfile: UploadFile = File(...),
+    engine: str = Form(None),
+    model_id: str = Form(None),
+    language: str = Form(None),
+):
+    """
+    Transcribe audio file.
+
+    Args:
+        soundfile: Audio file to transcribe
+        engine: Optional ASR engine ("vosk" or "whisper")
+        model_id: Optional Whisper model ID (e.g., "openai/whisper-large-v3")
+        language: Optional language code (e.g., "cy", "en")
+    """
     stt_id = str(uuid.uuid4())
     print(f"File: {soundfile.filename!r}")
-    #
+    print(f"Engine: {engine}, Model: {model_id}, Language: {language}")
+
     audio_file_path, audio_file_size = await save_sound_file(stt_id, soundfile)
 
-    #
     if audio_file_size < 480000:
-        transcription_task = celery.send_task("speech_to_text", args=(audio_file_path,))
+        # Pass engine selection to worker
+        task_kwargs = {"audio_file_path": audio_file_path}
+        if engine:
+            task_kwargs["engine"] = engine
+        if model_id:
+            task_kwargs["model_id"] = model_id
+        if language:
+            task_kwargs["language"] = language
+
+        transcription_task = celery.send_task("speech_to_text", kwargs=task_kwargs)
         task_result = transcription_task.get(timeout=60.0)
         result = task_result
     else:
@@ -115,12 +138,36 @@ async def transcribe(soundfile: UploadFile = File(...)):
 
 
 @app.post("/transcribe_long_form/")
-async def transcribe_long_form(request: Request, soundfile: UploadFile = File(...)):
-    #
+async def transcribe_long_form(
+    request: Request,
+    soundfile: UploadFile = File(...),
+    engine: str = Form(None),
+    model_id: str = Form(None),
+    language: str = Form(None),
+):
+    """
+    Transcribe long-form audio file (async, use get_status to poll).
+
+    Args:
+        soundfile: Audio file to transcribe
+        engine: Optional ASR engine ("vosk" or "whisper")
+        model_id: Optional Whisper model ID
+        language: Optional language code
+    """
     stt_id = str(uuid.uuid4())
 
     audio_file_path, audio_file_size = await save_sound_file(stt_id, soundfile)
-    transcription_task = celery.send_task("speech_to_text", args=(audio_file_path,))
+
+    # Pass engine selection to worker
+    task_kwargs = {"audio_file_path": audio_file_path}
+    if engine:
+        task_kwargs["engine"] = engine
+    if model_id:
+        task_kwargs["model_id"] = model_id
+    if language:
+        task_kwargs["language"] = language
+
+    transcription_task = celery.send_task("speech_to_text", kwargs=task_kwargs)
     tasks.setdefault(stt_id, transcription_task.task_id)
 
     return {"id": stt_id, "version": 2, "success": True}

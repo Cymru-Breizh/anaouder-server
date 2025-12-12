@@ -24,4 +24,9 @@ dependencies = [
     "uvicorn>=0.15.0,<0.16.0",
     "webvtt-py>=0.5.1",
     "yt-dlp>=2025.2.19",
+    # Whisper dependencies (optional, only needed if using Whisper engine)
+    "transformers>=4.35.0",
+    "torch>=2.0.0",
+    "torchaudio>=2.0.0",
+    "accelerate>=0.20.0",
 ]

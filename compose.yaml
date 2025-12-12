@@ -27,15 +27,32 @@ services:
     environment:
       - REDIS_HOST=kaldi_redis
       - REDIS_PORT=6379
+      # ASR Engine Configuration
+      # Options: "vosk" (default) or "whisper"
+      - ASR_ENGINE=vosk
+      # Whisper-specific settings (only used when ASR_ENGINE=whisper)
+      - WHISPER_MODEL_ID=openai/whisper-large-v3
+      # Optional: Set language for transcription (e.g., "cy" for Welsh, "en" for English)
+      - ASR_LANGUAGE=
     build:
       context: ${PWD}/worker
       dockerfile: Dockerfile
-    volumes: 
+    volumes:
        - ${PWD}/models:/models
        - ${PWD}/recordings:/recordings
        - ${PWD}/logs:/var/log/kaldi
+       # Optional: Cache for HuggingFace models (to avoid re-downloading)
+       - ${PWD}/hf_cache:/root/.cache/huggingface
     depends_on:
        - redis
+    # Uncomment the following lines if you have GPU support
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
 
 
   redis:

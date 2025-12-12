@@ -34,34 +34,41 @@ app = Celery(
     base=SpeechToTextTask,
     serializer="json",
 )
-def speech_to_text(self, audio_file_path: str):
+def speech_to_text(self, audio_file_path: str, engine: str = None, model_id: str = None, language: str = None):
+    """
+    Transcribe audio file to text.
+
+    Args:
+        audio_file_path: Path to the audio file
+        engine: Optional engine selection ("vosk" or "whisper"). If None, uses default from env.
+        model_id: Optional Whisper model ID from HuggingFace. If None, uses default.
+        language: Optional language code (e.g., "cy", "en"). If None, uses default or auto-detect.
+
+    Returns:
+        Dictionary with transcription results
+    """
     print(f"Task speech to text for {audio_file_path} received")
+    print(f"Engine: {engine or 'default'}, Model: {model_id or 'default'}, Language: {language or 'default'}")
 
     audio_id = Path(audio_file_path).stem
     wav_audio_file_path = prepare_audio(audio_file_path)
     json_file_path = wav_audio_file_path.with_suffix(".json")
-    print("Running adskrivan")
+
+    # Get transcriber based on runtime parameters (or use defaults)
+    transcriber = self.get_transcriber(engine=engine, model_id=model_id, language=language)
+
+    print(f"Running transcription with {transcriber.name}")
     print(f"Writing to {json_file_path}")
-    model_path = Path("/models") / get_latest_model()
-    process = subprocess.Popen(
-        [
-            "adskrivan",
-            *("-m", str(model_path)),
-            *("--set-ffmpeg-path", "/usr/bin/ffmpeg"),
-            *("-t", "json"),
-            *("-o", str(json_file_path)),
-            str(wav_audio_file_path),
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    output, err = process.communicate()
-    print(output.decode())
-    print(err.decode())
-    if process.returncode != 0:
-        raise RuntimeError(
-            f"sub-process call to adskrivan returned a non-zero return code ({process.returncode})"
+
+    try:
+        transcription_metadata = transcriber.transcribe(
+            audio_path=wav_audio_file_path,
+            output_json_path=json_file_path
         )
+        print(f"Transcription metadata: {transcription_metadata}")
+    except Exception as e:
+        print(f"Transcription failed: {e}")
+        raise RuntimeError(f"Transcription failed with {transcriber.name}: {e}")
 
     print("Converting from JSON")
     formats = convert_from_json(json_file_path)
@@ -84,6 +91,12 @@ def speech_to_text(self, audio_file_path: str):
     eaf_file_path.write_bytes(doc.toxml(encoding="UTF-8"))
     print(f"Saved output to {eaf_file_path}")
 
-    # Return some stuff
-    result = {"id": audio_id, "version": 2, "success": True}
+    # Return some stuff including which engine was used
+    result = {
+        "id": audio_id,
+        "version": 2,
+        "success": True,
+        "engine": transcriber.name,
+        **transcription_metadata
+    }
     return result
